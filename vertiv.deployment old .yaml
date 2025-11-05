@@ -1,0 +1,86 @@
+# serviceaccount.yaml
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: aws-load-balancer-controller
+  namespace: kube-system
+  annotations:
+    eks.amazonaws.com/role-arn: arn:aws:iam::225989369699:role/vertiv-poc-cluster-aws-load-balancer-controller
+
+
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: vertiv-deployment
+  namespace: apps
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: vertiv-dashboard
+  template:
+    metadata:
+      labels:
+        app: vertiv-dashboard
+    spec:
+      nodeSelector:
+        kubernetes.io/os: linux
+      containers:
+      - name: vertiv-dashboard
+        image: 225989369699.dkr.ecr.us-east-1.amazonaws.com/vertiv-poc-cluster-repository:custom-exporter
+        
+        env:
+        - name: DATA_SOURCE_URL
+          value: "http://rdo-monitor01.phillips66.net/transfer/log.json"
+
+        ports:
+        - containerPort: 80
+        resources:
+          requests:
+            memory: "256Mi"
+            cpu: "250m"
+          limits:
+            memory: "256Mi"
+            cpu: "250m"
+
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: vertiv-dashboard-service
+  namespace: apps
+spec:  
+  selector:
+    app: vertiv-dashboard
+  ports: 
+    - protocol: TCP
+      port: 80
+      targetPort: 80
+  type: NodePort
+
+---
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: ingress-dashboard
+  namespace: apps
+  annotations:
+    alb.ingress.kubernetes.io/scheme: internal    
+    alb.ingress.kubernetes.io/subnets: subnet-0ebb6171f9145a7f3,subnet-0705de7fce2e5abea,subnet-0c21148d3a695819a,subnet-0389f5907b765e870
+    alb.ingress.kubernetes.io/target-type: ip
+    alb.ingress.kubernetes.io/success-codes: "200,302"
+spec:
+  ingressClassName: alb
+  rules:
+    - http:
+        paths:
+        - path: /
+          pathType: Prefix
+          backend:
+            service:
+              name: vertiv-dashboard-service
+              port:
+                number: 80              
+        
+        
